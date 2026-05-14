@@ -651,6 +651,14 @@ class SupersetSecurityManager(  # pylint: disable=too-many-public-methods
                 "user_id": getattr(user, "id", None),
             },
         )
+        # Wipe remaining session data (OAuth tokens, locale, etc.) that
+        # logout_user() leaves behind, preventing stale session reuse.
+        from flask import session as flask_session
+
+        remember = flask_session.pop("_remember", None)
+        flask_session.clear()
+        if remember:
+            flask_session["_remember"] = remember
 
     def request_loader(self, request: Request) -> Optional[User]:
         # pylint: disable=import-outside-toplevel
@@ -2420,9 +2428,7 @@ class SupersetSecurityManager(  # pylint: disable=too-many-public-methods
             new_perm = target.get_perm()
             old_perm = current.perm
 
-            view_menu_table = (
-                self.viewmenu_model.__table__  # pylint: disable=no-member
-            )
+            view_menu_table = self.viewmenu_model.__table__  # pylint: disable=no-member
             old_view_menu = self.find_view_menu(old_perm)
             if old_view_menu:
                 connection.execute(
@@ -2544,9 +2550,7 @@ class SupersetSecurityManager(  # pylint: disable=too-many-public-methods
         new_perm = target.get_perm(layer_name=layer_row.name)
 
         if (old_perm := current.perm) != new_perm:
-            view_menu_table = (
-                self.viewmenu_model.__table__  # pylint: disable=no-member
-            )
+            view_menu_table = self.viewmenu_model.__table__  # pylint: disable=no-member
             old_view_menu = self.find_view_menu(old_perm)
             if old_view_menu:
                 connection.execute(
