@@ -69,19 +69,28 @@ export function formatColumnValue(
 ) {
   const { dataType, formatter, config = {}, currencyCodeColumn } = column;
   const isNumber = dataType === GenericDataType.Numeric;
-  const smallNumberFormatter =
-    config.d3SmallNumberFormat === undefined
-      ? formatter
-      : config.currencyFormat
+  const effectiveFormatter =
+    formatter ??
+    (isNumber && config.d3NumberFormat
+      ? config.currencyFormat
         ? new CurrencyFormatter({
-            d3Format: config.d3SmallNumberFormat,
+            d3Format: config.d3NumberFormat,
             currency: config.currencyFormat,
           })
-        : getNumberFormatter(config.d3SmallNumberFormat);
+        : getNumberFormatter(config.d3NumberFormat)
+      : undefined);
+  const smallNumberFormatter = !config.d3SmallNumberFormat
+    ? effectiveFormatter
+    : config.currencyFormat
+      ? new CurrencyFormatter({
+          d3Format: config.d3SmallNumberFormat,
+          currency: config.currencyFormat,
+        })
+      : getNumberFormatter(config.d3SmallNumberFormat);
   return formatValue(
     isNumber && typeof value === 'number' && Math.abs(value) < 1
       ? smallNumberFormatter
-      : formatter,
+      : effectiveFormatter,
     value,
     rowData,
     currencyCodeColumn,
