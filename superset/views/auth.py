@@ -18,12 +18,13 @@
 import logging
 from typing import Optional
 
-from flask import g, redirect
+from flask import current_app, g, redirect, session
 from flask_appbuilder import expose
 from flask_appbuilder.const import LOGMSG_ERR_SEC_NO_REGISTER_HASH
 from flask_appbuilder.security.decorators import no_cache
 from flask_appbuilder.security.views import AuthView, WerkzeugResponse
 from flask_babel import lazy_gettext
+from flask_login import logout_user
 
 from superset.views.base import BaseSupersetView
 
@@ -40,6 +41,33 @@ class SupersetAuthView(BaseSupersetView, AuthView):
             return redirect(self.appbuilder.get_url_for_index)
 
         return super().render_app_template()
+
+    @expose("/logout/")
+    def logout(self) -> WerkzeugResponse:
+        # Capture the authenticated user *before* logout_user() clears the
+        # request context – afterwards _get_authenticated_user() returns None.
+        user = self._get_authenticated_user()
+        logout_user()
+        self._clear_session_data()
+        if user is not None:
+            self.appbuilder.sm.on_user_logout(user)
+        return redirect(
+            current_app.config.get(
+                "LOGOUT_REDIRECT_URL", self.appbuilder.get_url_for_index
+            )
+        )
+
+    @staticmethod
+    def _clear_session_data() -> None:
+        """Wipe all remaining session keys so stale OAuth tokens, CSRF data,
+        and other session state cannot be reused after logout.  The
+        ``_remember`` flag set by :func:`logout_user` is preserved so that
+        Flask-Login's after-request handler can still clear the remember-me
+        cookie."""
+        remember = session.pop("_remember", None)
+        session.clear()
+        if remember:
+            session["_remember"] = remember
 
 
 class SupersetRegisterUserView(BaseSupersetView):
