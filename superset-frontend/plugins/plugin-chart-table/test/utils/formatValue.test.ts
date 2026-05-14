@@ -153,3 +153,87 @@ test('formatColumnValue with small number format and currency', () => {
   expect(result).toContain('€');
   expect(result).toContain('0.5000');
 });
+
+test('formatColumnValue applies percentage format to very small numbers', () => {
+  const formatter = getNumberFormatter('.8%');
+
+  const column: DataColumnMeta = {
+    key: 'pct_change',
+    label: 'Pct Change',
+    dataType: GenericDataType.Numeric,
+    formatter,
+    isNumeric: true,
+    config: {
+      d3NumberFormat: '.8%',
+      d3SmallNumberFormat: '.8%',
+    },
+  };
+
+  const [, result] = formatColumnValue(column, -0.00001229);
+  expect(result).toContain('%');
+  expect(result).toContain('0.00122900');
+});
+
+test('formatColumnValue falls back to config.d3NumberFormat when formatter is undefined', () => {
+  const column: DataColumnMeta = {
+    key: 'pct_change',
+    label: 'Pct Change',
+    dataType: GenericDataType.Numeric,
+    isNumeric: true,
+    config: {
+      d3NumberFormat: '.8%',
+    },
+  };
+
+  // Value < 1: should use effectiveFormatter derived from config
+  const [, smallResult] = formatColumnValue(column, -0.00001229);
+  expect(smallResult).toContain('%');
+  expect(smallResult).not.toBe('-0.00001229');
+
+  // Value >= 1: should also use effectiveFormatter derived from config
+  const [, largeResult] = formatColumnValue(column, 1.5);
+  expect(largeResult).toContain('%');
+  expect(largeResult).toContain('150');
+});
+
+test('formatColumnValue uses d3SmallNumberFormat for small percentage values when formatter is undefined', () => {
+  const column: DataColumnMeta = {
+    key: 'pct_change',
+    label: 'Pct Change',
+    dataType: GenericDataType.Numeric,
+    isNumeric: true,
+    config: {
+      d3NumberFormat: '.2%',
+      d3SmallNumberFormat: '.8%',
+    },
+  };
+
+  // Small value should use d3SmallNumberFormat (.8%)
+  const [, smallResult] = formatColumnValue(column, -0.00001229);
+  expect(smallResult).toContain('%');
+  expect(smallResult).toContain('0.00122900');
+
+  // Large value should use d3NumberFormat (.2%)
+  const [, largeResult] = formatColumnValue(column, 1.5);
+  expect(largeResult).toBe('150.00%');
+});
+
+test('formatColumnValue handles empty string d3SmallNumberFormat as unset', () => {
+  const formatter = getNumberFormatter('.4%');
+
+  const column: DataColumnMeta = {
+    key: 'pct_change',
+    label: 'Pct Change',
+    dataType: GenericDataType.Numeric,
+    formatter,
+    isNumeric: true,
+    config: {
+      d3NumberFormat: '.4%',
+      d3SmallNumberFormat: '',
+    },
+  };
+
+  // Empty d3SmallNumberFormat should fall back to effectiveFormatter
+  const [, result] = formatColumnValue(column, 0.5);
+  expect(result).toBe('50.0000%');
+});
